@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>网页师资信息提取工具</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 flex items-center justify-center min-h-screen">
+
+  <div class="bg-white p-8 rounded-xl shadow-lg w-full max-w-lg">
+    <h1 class="text-2xl font-bold text-gray-800 mb-2 text-center">🎓 教授信息提取器</h1>
+    <p class="text-sm text-gray-500 text-center mb-6">输入包含教授名单的网页链接，自动导出 Excel</p>
+    <p class="text-sm text-gray-500 text-center mb-6">for CL</p>
+    
+    <form id="extractForm" class="space-y-5">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">目标网页链接 (URL)</label>
+        <input type="url" id="targetUrl" placeholder="https://www.xxx.edu/faculty.html" required
+          class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+      </div>
+
+      <button type="submit" id="submitBtn"
+        class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition-colors flex justify-center items-center">
+        <span>开始抓取并下载 Excel</span>
+      </button>
+    </form>
+
+    <div id="statusMessage" class="mt-5 text-center text-sm hidden font-medium"></div>
+  </div>
+
+  <script>
+    document.getElementById('extractForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const targetUrl = document.getElementById('targetUrl').value.trim();
+      const submitBtn = document.getElementById('submitBtn');
+      const statusMessage = document.getElementById('statusMessage');
+
+      // 切换为 Loading 状态
+      submitBtn.disabled = true;
+      submitBtn.classList.replace('bg-blue-600', 'bg-blue-400');
+      submitBtn.innerHTML = `<svg class="animate-spin h-5 w-5 mr-3 text-white" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> 正在解析网页，请耐心等待...`;
+      
+      statusMessage.className = "mt-5 text-center text-sm text-blue-600 block";
+      statusMessage.textContent = "浏览器正在后台抓取并交由AI处理中，大约需要 10-20 秒...";
+
+      try {
+        const response = await fetch('/api/extract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: targetUrl })
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.error || '提取失败，请检查链接或稍后重试');
+        }
+
+        // 接收文件流并触发下载
+        const blob = await response.blob();
+        const downloadUrl = window.URL.createObjectURL(blob);
+        
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        
+        // 动态获取后端设置的文件名
+        const contentDisposition = response.headers.get('Content-Disposition');
+        let fileName = 'faculty_list.xlsx';
+        if (contentDisposition) {
+          const matches = /filename="([^"]+)"/.exec(contentDisposition);
+          if (matches != null && matches[1]) fileName = matches[1];
+        }
+        
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        
+        window.URL.revokeObjectURL(downloadUrl);
+        a.remove();
+
+        statusMessage.className = "mt-5 text-center text-sm text-green-600 block";
+        statusMessage.textContent = "✅ 提取成功！Excel 文件已开始下载。";
+
+      } catch (error) {
+        statusMessage.className = "mt-5 text-center text-sm text-red-600 block";
+        statusMessage.textContent = `❌ ${error.message}`;
+      } finally {
+        // 恢复按钮初始状态
+        submitBtn.disabled = false;
+        submitBtn.classList.replace('bg-blue-400', 'bg-blue-600');
+        submitBtn.innerHTML = `<span>开始抓取并下载 Excel</span>`;
+      }
+    });
+  </script>
+</body>
+</html>
